@@ -1,0 +1,533 @@
+---
+title: 'CoVaR in Europa: Valutazione del Rischio Sistemico'
+author: "Ennio Camasi"
+date: "2025-08-20"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(zoo)
+library(xts)
+library(quantmod)
+library(readr)
+library(dplyr)
+library(quantreg)
+library(ggplot2)
+library(gridExtra)
+library(grid)
+
+```
+
+
+
+# 1. Introduzione
+
+La misurazione del rischio sistemico è divenuta centrale nella regolamentazione finanziaria successiva alla crisi del 2007–2008.   
+I tradizionali indicatori di rischio individuale, come il Value at Risk (VaR), permettono di stimare le perdite potenziali di una singola istituzione, ma non riescono a catturare l’impatto che il fallimento di una banca può avere sull’intero sistema. In contesti altamente interconnessi, come quello europeo, il rischio non si esaurisce nei singoli bilanci, ma si propaga attraverso legami di credito, mercati comuni e sentiment finanziario.   
+Per affrontare questo problema, Adrian e Brunnermeier (2016) hanno introdotto il Conditional Value at Risk (CoVaR), una misura che estende il concetto di VaR e consente di valutare il contributo marginale di ciascuna banca al rischio sistemico.   
+Il VaR (Value at Risk) tradizionale misura quanto può perdere una singola banca in condizioni normali di mercato. Il CoVaR, invece, guarda al rischio di tutto il sistema finanziario, ma condizionato al fatto che una singola banca si trovi in difficoltà. In altre parole, valuta quanto il malfunzionamento o il distress di una banca possa influenzare l’intero mercato o settore bancario.
+
+Il Delta_CoVaR rappresenta la differenza tra il rischio del sistema quando la banca è in difficoltà e il rischio del sistema in condizioni normali. Serve quindi a capire quanto una singola banca contribuisce in più al rischio sistemico.
+
+**Questo concetto è molto utile per identificare le banche sistemicamente importanti, cioè quelle il cui malfunzionamento avrebbe un impatto significativo sull’intero sistema finanziario**.
+
+
+
+## VaR
+
+Il VaR di una banca rappresenta la perdita massima attesa entro un dato livello di confidenza e orizzonte temporale.  
+Ad esempio, un VaR al 5 percento pari a -3 indica che, con probabilita 95 percento, la perdita giornaliera non superera il 3 percento.  
+Il VaR e utile per quantificare il rischio individuale, ma non spiega quanto questo rischio possa trasmettersi al resto del sistema finanziario. 
+
+A livello formale definiamo il VaR come: 
+
+$$
+\text{VaR}_{0.05} = \inf \{ x \in \mathbb{R} : F_R(x) \ge 0.05 \}
+$$
+
+dove \(F_R(x)\) è la funzione di distribuzione cumulativa dei rendimenti \(R\).
+
+## CoVaR 
+
+Il CoVaR estende il concetto di VaR al livello sistemico.  
+
+$$
+P(R^{Sys} \leq CoVaR^{Sys|i}_{\tau} \mid R^i = VaR^i_{\tau}) = \tau
+$$
+
+dove:
+
+- $R^{Sys}$ e il rendimento del sistema (SX7E),
+- $R^i$ e il rendimento della banca i,
+- $VaR^i_{\tau}$ e il VaR individuale della banca al livello $\tau$.
+
+
+
+Il contributo marginale al rischio sistemico e definito come:
+
+$$
+\Delta CoVaR^{Sys|i}_{\tau} = CoVaR^{Sys|i}_{\tau} - CoVaR^{Sys|i, median}_{\tau}
+$$
+
+Interpretazione:
+
+- Un Delta CoVaR molto negativo indica che la banca e altamente sistemica.  
+- Una banca puo avere un VaR molto negativo ma un Delta CoVaR contenuto: in questo caso il rischio e principalmente idiosincratico.  
+- Una banca con VaR moderato ma Delta CoVaR elevato e invece piu pericolosa a livello sistemico.  
+
+
+\newpage
+
+# 2. Metodologia
+
+I dati usati per questo studio riguardano le principali istituzioni bancarie in Europa:
+
+- Il valore sistemico è rappresentato dai valori di chiusura di *EURO STOXX® Banks*, che raccoglie le principali istituzioni bancarie presenti all'interno dell'indice EuroStoxx 50.
+- I valori singoli di riferimento dalle principali banche presenti sul territorio per le 4 maggiori economie dell'Eurozona:
+
+  - **Santander e BBVA**
+  - **Unicredit e Intesa San Paolo**
+  - **BNP Paribas e Societè Generale**
+  - **Deutsche Bank e Commerzbank**
+
+- L'indice *EURO STOXX 50® Volatility* come valore di volatilità di riferimento nel mercato d'interesse.
+Questi dati sono stati raccolti nel decennio 2014-2023, per ogni apertura di mercato, aggregati e standardizzati in 2500 giorni (circa 250gg. per anno borsistico)
+
+Per stimare il CoVaR sono state applicate regressioni quantiliche al 5 percento ($\tau = 0.05$).  
+La regressione quantilica, introdotta da Koenker e Bassett (1978), permette di stimare relazioni condizionali nei quantili di coda, catturando dinamiche degli eventi estremi piuttosto che i comportamenti medi.  
+
+Il modello stimato e:
+
+$$
+R^{Sys}_t = \alpha_i(0.05) + \beta_i(0.05) R^i_t + \gamma(0.05) M_t + \varepsilon_t
+$$
+
+dove:
+
+- $R^{Sys}_t$ e il rendimento del sistema (SX7E),
+- $R^i_t$ e il rendimento della banca i,
+- $M_t$ e la variabile di controllo del mercato (indice VSTOXX),
+- $\beta_i(0.05)$ misura la sensibilita condizionale del sistema allo stress della banca,
+- $\alpha_i(0.05)$ e $\gamma(0.05)$ sono rispettivamente intercetta e coefficiente di controllo di mercato.
+
+Il Delta CoVaR e poi calcolato come:
+
+$$
+\Delta CoVaR^{Sys|i}_{0.05} = \hat{\beta}_i(0.05) \cdot ( VaR^i_{0.05} - Mediana(R^i) )
+$$
+
+dove $VaR^i_{0.05}$ e la mediana sono stimati empiricamente.  
+
+\newpage
+
+# 3. Risultati e Conclusioni
+
+Il Value at Risk (VaR) misura la massima perdita potenziale di una singola banca entro un certo orizzonte temporale. I valori di VaR più negativi per Unicredit e Commerzbank indicano che queste banche sono quelle che singolarmente hanno il rischio più elevato di subire perdite significative. Questo è interessante se confrontato con il Delta_CoVaR: anche se Unicredit e Commerzbank hanno un alto rischio individuale (VaR), il loro impatto sul rischio sistemico (Delta_CoVaR) è il più basso.
+
+Il Beta_Ri (o Beta Condizionale) misura la sensibilità del rendimento di una banca ai rendimenti dell'intero settore. Banche come BNP e Santander hanno un beta più alto, suggerendo che sono più esposte ai movimenti generali del mercato bancario. Questo è coerente con il loro elevato Delta_CoVaR, poiché la loro forte correlazione con il sistema le rende un canale di trasmissione del rischio sistemico.
+
+![Coefficienti Banche](coeff_banche.png){width=65%}
+
+![Test rendimenti banche](risultati.png){width=65%}
+
+
+\newpage
+Dall analisi delle principali banche europee emerge il seguente ranking del Delta CoVaR:
+
+
+![CoVaR delle Banche](Delta_CoVaR.png)
+
+
+
+- BNP e Santander hanno i valori piu negativi, risultando le istituzioni con maggiore contributo marginale al rischio sistemico.  
+- BBVA, ISP e Societe Generale hanno un contributo intermedio.  
+- Unicredit e Commerzbank mostrano i VaR individuali piu negativi (alto rischio individuale) ma Delta CoVaR piu contenuti, indicando una minore capacita di contagio sistemico.  
+
+I risultati per l Europa sono coerenti con quelli di Adrian e Brunnermeier (2016) per gli Stati Uniti.  
+Negli USA, banche di grandi dimensioni e centralita elevata (come Citigroup e JPMorgan) risultano le piu sistemiche.  
+Analogamente, in Europa BNP e Santander emergono come istituzioni cruciali.  
+
+Il parallelismo conferma l intuizione di fondo: il rischio sistemico non dipende solo dal rischio individuale di una banca, ma soprattutto dalla sua posizione e interconnessione nel sistema finanziario.
+
+L'analisi combinata suggerisce che il rischio sistemico (Delta_CoVaR) non è unicamente legato al rischio individuale (VaR) di una banca. In questo caso, le banche con il più alto contributo al rischio sistemico (BNP e Santander) non sono le stesse con il più alto rischio individuale. Il loro ruolo nel sistema è più legato alla loro forte interconnessione (Beta_Ri) con le altre banche, che le rende capaci di propagare gli shock a livello sistemico. Al contrario, banche come Unicredit e Commerzbank, pur avendo un alto rischio individuale, sono meno influenti sul sistema nel suo complesso, probabilmente a causa di una minor correlazione.
+
+Infine è interessante valutare eventuali espansioni di questo studio di base. Come fatto da **Adrian e Brunnermeier** , questo studio potrebbe integrare altre variabili di controllo, al netto delle difficoltà tipiche dell'Eurozona:
+
+- Il TED Spread, usato nel paper come ulteriore controllo assieme al indice di volatilità **VIX**, è il differenziale tra il tasso d'interesse interbancario (US Libor) e quello dei T-Bills (USG G3M). Usare un controllo di questo tipo, per l'eurozona, è più complesso in quanto non disponiamo di un solo tasso di riferimento a breve termine (BOT 3 mesi per l'Italia, ad esempio) mentre sarebbe plausibile usare l'Euribor 3M come tasso interbancario di riferimento.
+- Term Spread Change, usato nel paper come variazione nello slope della yield curve, calcolato come la variazione nello spread tra tassi a breve e lungo termine. Avrebbe la stessa problematica in quanto diversi tassi di riferimento per i diversi stati dell'Eurozona.
+- Garch, come test di robustezza del modello. 
+
+Possibile anche valutare il CoVaR in maniera dinamica, calcolando tramite un rolling il valore di Delta_CoVaR una volta per ogni mese o settimana, per i dati disponibili. Questo implicherebbe avere un test più robusto e ampio rispetto al one-shot che abbiamo calcolato tramite il modello di questo lavoro. 
+
+\newpage
+
+
+
+
+# Codice R
+
+## Importazione Dati
+```{r}
+
+tickers <- c("SAN.MC", "UCG.MI", "BNP.PA","BBVA.MC", "ISP.MI","DBK.DE","GLE.PA","CBK.DE")
+getSymbols(tickers, src = "yahoo", from = "2014-01-01", to =  "2023-12-31")
+
+SX7E<- read_csv("C:/Users/ecama/Desktop/Systemic Risk and Monte Carlo Sim/R env/SX7E 2014_2023.csv")
+SX7E$Date <- as.Date(SX7E$Date, format = "%m/%d/%Y")
+SX7E <- xts(SX7E$Price , order.by = as.Date(SX7E$Date))
+colnames(SX7E)<- "Close"
+
+VSTOXX <- read_csv("C:/Users/ecama/Desktop/Systemic Risk and Monte Carlo Sim/R env/VSTOXX.csv")
+VSTOXX$Data <- as.Date(VSTOXX$Data, format = "%d.%m.%Y")
+VSTOXX <- xts(VSTOXX$Ultimo , order.by = as.Date(VSTOXX$Data))
+colnames(VSTOXX)<- "Close"
+
+data_adj<-merge(SAN.MC$SAN.MC.Adjusted, UCG.MI$UCG.MI.Adjusted, BNP.PA$BNP.PA.Adjusted, BBVA.MC$BBVA.MC.Adjusted, ISP.MI$ISP.MI.Adjusted, DBK.DE$DBK.DE.Adjusted, GLE.PA$GLE.PA.Adjusted, CBK.DE$CBK.DE.Adjusted)
+
+
+head(data_adj)
+head(SX7E)
+head(VSTOXX)
+
+Ri <- na.omit(diff(log(data_adj)))
+head(Ri)
+
+Rs <- na.omit(diff(log(SX7E)))
+head(Rs)
+
+data_full <- merge(Ri, Rs,VSTOXX)
+data_full <- na.omit(data_full)
+
+colnames(data_full) <- c("Santander","Unicredit","BNP","BBVA","ISP","Deutsche Bank","Soc. Generale","Commerzbank","RSys","VSTOXX")
+
+```
+
+
+## Regressioni Quantiliche
+
+
+```{r}
+
+rq_Santander <- rq(data_full$RSys ~ data_full$Santander+data_full$VSTOXX, tau = 0.05)
+VaR_Santander <- quantile(data_full$Santander, probs = 0.05)
+summary(rq_Santander)
+
+
+
+
+plot(density(data_full$Santander, na.rm = TRUE), main = "Densità rendimenti Santander",
+     xlab = "Rendimento", ylab = "Densità", col = "steelblue")
+abline(v = VaR_Santander, col = "red", lwd = 2, lty = 2)
+text(VaR_Santander, 0, labels = paste0("VaR 5% = ", round(VaR_Santander, 4)),
+     col = "red", pos = 4)
+
+
+
+```
+
+```{r}
+
+rq_Unicredit <- rq(data_full$RSys ~ data_full$Unicredit+data_full$VSTOXX, tau = 0.05)
+VaR_Unicredit <- quantile(data_full$Unicredit, probs = 0.05)
+summary(rq_Unicredit)
+
+
+
+
+plot(density(data_full$Unicredit, na.rm = TRUE), main = "Densità rendimenti Unicredit",
+     xlab = "Rendimento", ylab = "Densità", col = "steelblue")
+abline(v = VaR_Unicredit, col = "red", lwd = 2, lty = 2)
+text(VaR_Unicredit, 0, labels = paste0("VaR 5% = ", round(VaR_Unicredit, 4)),
+     col = "red", pos = 4)
+
+```
+
+```{r}
+
+rq_BNP <- rq(data_full$RSys ~ data_full$BNP+data_full$VSTOXX, tau = 0.05)
+VaR_BNP <- quantile(data_full$BNP, probs = 0.05)
+summary(rq_BNP)
+
+
+
+
+plot(density(data_full$BNP, na.rm = TRUE), main = "Densità rendimenti BNP",
+     xlab = "Rendimento", ylab = "Densità", col = "steelblue")
+abline(v = VaR_BNP, col = "red", lwd = 2, lty = 2)
+text(VaR_BNP, 0, labels = paste0("VaR 5% = ", round(VaR_BNP, 4)),
+     col = "red", pos = 4)
+
+```
+
+```{r}
+
+rq_BBVA <- rq(data_full$RSys ~ data_full$BBVA+data_full$VSTOXX, tau = 0.05)
+VaR_BBVA<- quantile(data_full$BBVA, probs = 0.05)
+summary(rq_BBVA)
+
+
+
+
+plot(density(data_full$BBVA, na.rm = TRUE), main = "Densità rendimenti BBVA",
+     xlab = "Rendimento", ylab = "Densità", col = "steelblue")
+abline(v = VaR_BBVA, col = "red", lwd = 2, lty = 2)
+text(VaR_BBVA, 0, labels = paste0("VaR 5% = ", round(VaR_BBVA, 4)),
+     col = "red", pos = 4)
+
+```
+
+```{r}
+
+rq_ISP <- rq(data_full$RSys ~ data_full$ISP+data_full$VSTOXX, tau = 0.05)
+VaR_ISP <- quantile(data_full$ISP, probs = 0.05)
+summary(rq_ISP)
+
+
+
+
+plot(density(data_full$ISP, na.rm = TRUE), main = "Densità rendimenti ISP",
+     xlab = "Rendimento", ylab = "Densità", col = "steelblue")
+abline(v = VaR_ISP, col = "red", lwd = 2, lty = 2)
+text(VaR_ISP, 0, labels = paste0("VaR 5% = ", round(VaR_ISP, 4)),
+     col = "red", pos = 4)
+
+```
+
+```{r}
+
+rq_DB <- rq(data_full$RSys ~ data_full$`Deutsche Bank`+data_full$VSTOXX, tau = 0.05)
+VaR_DB <- quantile(data_full$`Deutsche Bank`, probs = 0.05)
+summary(rq_DB)
+
+
+
+
+plot(density(data_full$`Deutsche Bank`, na.rm = TRUE), main = "Densità rendimenti Deutsche Bank",
+     xlab = "Rendimento", ylab = "Densità", col = "steelblue")
+abline(v = VaR_DB, col = "red", lwd = 2, lty = 2)
+text(VaR_DB, 0, labels = paste0("VaR 5% = ", round(VaR_DB, 4)),
+     col = "red", pos = 4)
+
+```
+
+```{r}
+
+rq_SocGen <- rq(data_full$RSys ~ data_full$`Soc. Generale`+data_full$VSTOXX, tau = 0.05)
+VaR_SocGen <- quantile(data_full$`Soc. Generale`, probs = 0.05)
+summary(rq_SocGen)
+
+
+
+
+plot(density(data_full$`Soc. Generale`, na.rm = TRUE), main = "Densità rendimenti Soc. Generale",
+     xlab = "Rendimento", ylab = "Densità", col = "steelblue")
+abline(v = VaR_SocGen, col = "red", lwd = 2, lty = 2)
+text(VaR_SocGen, 0, labels = paste0("VaR 5% = ", round(VaR_SocGen, 4)),
+     col = "red", pos = 4)
+
+```
+
+```{r}
+
+rq_Commerzbank <- rq(data_full$RSys ~ data_full$Commerzbank+data_full$VSTOXX, tau = 0.05)
+VaR_Commerzbank <- quantile(data_full$Commerzbank, probs = 0.05)
+summary(rq_Commerzbank)
+
+
+
+
+plot(density(data_full$Commerzbank, na.rm = TRUE), main = "Densità rendimenti Commerzbank",
+     xlab = "Rendimento", ylab = "Densità", col = "steelblue")
+abline(v = VaR_Commerzbank, col = "red", lwd = 2, lty = 2)
+text(VaR_Commerzbank, 0, labels = paste0("VaR 5% = ", round(VaR_Commerzbank, 4)),
+     col = "red", pos = 4)
+
+```
+
+
+
+## Data Test
+
+```{r}
+
+tau <- 0.05
+quantile_value <- quantile(data_full$RSys, tau)
+
+risultati <- data.frame(
+  Banca = c("Santander","Unicredit","BNP","BBVA","ISP",
+            "Deutsche Bank","Soc. Generale","Commerzbank"),
+  Varianza = c(
+    var(data_full$Santander),
+    var(data_full$Unicredit),
+    var(data_full$BNP),
+    var(data_full$BBVA),
+    var(data_full$ISP),
+    var(data_full$`Deutsche Bank`),
+    var(data_full$`Soc. Generale`),
+    var(data_full$Commerzbank)
+  ),
+  Varianza_5perc = c(
+    var(data_full$Santander[data_full$RSys <= quantile_value]),
+    var(data_full$Unicredit[data_full$RSys <= quantile_value]),
+    var(data_full$BNP[data_full$RSys <= quantile_value]),
+    var(data_full$BBVA[data_full$RSys <= quantile_value]),
+    var(data_full$ISP[data_full$RSys <= quantile_value]),
+    var(data_full$`Deutsche Bank`[data_full$RSys <= quantile_value]),
+    var(data_full$`Soc. Generale`[data_full$RSys <= quantile_value]),
+    var(data_full$Commerzbank[data_full$RSys <= quantile_value])
+  ),
+  Cor_VSTOXX_5perc = c(
+    cor(data_full$Santander[data_full$RSys <= quantile_value],
+        data_full$VSTOXX[data_full$RSys <= quantile_value]),
+    cor(data_full$Unicredit[data_full$RSys <= quantile_value],
+        data_full$VSTOXX[data_full$RSys <= quantile_value]),
+    cor(data_full$BNP[data_full$RSys <= quantile_value],
+        data_full$VSTOXX[data_full$RSys <= quantile_value]),
+    cor(data_full$BBVA[data_full$RSys <= quantile_value],
+        data_full$VSTOXX[data_full$RSys <= quantile_value]),
+    cor(data_full$ISP[data_full$RSys <= quantile_value],
+        data_full$VSTOXX[data_full$RSys <= quantile_value]),
+    cor(data_full$`Deutsche Bank`[data_full$RSys <= quantile_value],
+        data_full$VSTOXX[data_full$RSys <= quantile_value]),
+    cor(data_full$`Soc. Generale`[data_full$RSys <= quantile_value],
+        data_full$VSTOXX[data_full$RSys <= quantile_value]),
+    cor(data_full$Commerzbank[data_full$RSys <= quantile_value],
+        data_full$VSTOXX[data_full$RSys <= quantile_value])
+  ),
+  Median = c(
+    median(data_full$Santander),
+    median(data_full$Unicredit),
+    median(data_full$BNP),
+    median(data_full$BBVA),
+    median(data_full$ISP),
+    median(data_full$`Deutsche Bank`),
+    median(data_full$`Soc. Generale`),
+    median(data_full$Commerzbank))
+)
+
+print(risultati)
+
+
+# Santander
+boxplot(data_full$Santander[data_full$RSys <= quantile_value],
+        main="Boxplot 5% - Santander", ylab="Santander")
+
+# Unicredit
+boxplot(data_full$Unicredit[data_full$RSys <= quantile_value],
+        main="Boxplot 5% - Unicredit", ylab="Unicredit")
+
+# BNP
+boxplot(data_full$BNP[data_full$RSys <= quantile_value],
+        main="Boxplot 5% - BNP", ylab="BNP")
+
+# BBVA
+boxplot(data_full$BBVA[data_full$RSys <= quantile_value],
+        main="Boxplot 5% - BBVA", ylab="BBVA")
+
+# ISP
+boxplot(data_full$ISP[data_full$RSys <= quantile_value],
+        main="Boxplot 5% - ISP", ylab="ISP")
+
+# Soc. Generale
+boxplot(data_full$`Soc. Generale`[data_full$RSys <= quantile_value],
+        main="Boxplot 5% - Soc. Generale", ylab="Soc. Generale")
+
+# Commerzbank
+boxplot(data_full$Commerzbank[data_full$RSys <= quantile_value],
+        main="Boxplot 5% - Commerzbank", ylab="Commerzbank")
+
+```
+
+
+
+```{r}
+
+coeff_banche<- data.frame(
+  Banca = c("Santander","Unicredit","BNP","BBVA","ISP",
+            "Deutsche Bank","Soc. Generale","Commerzbank"),
+  Intercetta = c(rq_Santander$coefficients[1],rq_Unicredit$coefficients[1],rq_BNP$coefficients[1],
+                 rq_BBVA$coefficients[1],rq_ISP$coefficients[1],rq_DB$coefficients[1],
+                 rq_SocGen$coefficients[1],rq_Commerzbank$coefficients[1]),
+  Beta_Ri = c(rq_Santander$coefficients[2],rq_Unicredit$coefficients[2],rq_BNP$coefficients[2],
+                 rq_BBVA$coefficients[2],rq_ISP$coefficients[2],rq_DB$coefficients[2],
+                 rq_SocGen$coefficients[2],rq_Commerzbank$coefficients[2]),
+  VaR = c(VaR_Santander,VaR_Unicredit,VaR_BNP,VaR_BBVA,VaR_ISP,VaR_DB,VaR_SocGen,VaR_Commerzbank),
+  Mediana_Ri = c(risultati$Median)
+  )
+
+rownames(coeff_banche) <- NULL
+print(coeff_banche)
+
+```
+
+## CoVaR
+
+```{r}
+
+CoVaRFun <- function(df, ordina_per_assoluto = TRUE){
+  
+  df$Delta_CoVaR <- df$Beta_Ri * (df$VaR - df$Mediana_Ri)
+  df_out <- df[, c("Banca", "Delta_CoVaR")]
+  if(ordina_per_assoluto){
+    df_out <- df_out[order(abs(df_out$Delta_CoVaR), decreasing = TRUE), ]
+  } else {
+    df_out <- df_out[order(df_out$Delta_CoVaR), ]
+  }
+  rownames(df_out) <- NULL
+  return(df_out)
+}
+
+CoVaR_UE <- CoVaRFun(coeff_banche)
+print(CoVaR_UE)
+
+ggplot(CoVaR_UE, aes(x = reorder(Banca, Delta_CoVaR), y = Delta_CoVaR)) +
+  geom_col(fill = "steelblue") + 
+  labs(title = "Delta CoVaR delle Banche",  
+       x = "Banca", 
+       y = "Delta CoVaR") +
+  geom_text(aes(label = sprintf("%.4f", Delta_CoVaR)), 
+            vjust = 1.5,  
+            color = "red",  
+            size = 3.5) +
+  theme_minimal() 
+
+cc <- ggplot(CoVaR_UE, aes(x = reorder(Banca, Delta_CoVaR), y = Delta_CoVaR)) +
+  geom_col(fill = "steelblue") + 
+  labs(title = "Delta CoVaR delle Banche",  
+       x = "Banca", 
+       y = "Delta CoVaR") +
+  geom_text(aes(label = sprintf("%.4f", Delta_CoVaR)), 
+            vjust = 1.5,  
+            color = "red",  
+            size = 3.5) +
+  theme_minimal() 
+
+```
+
+## Grafici off
+
+```{r}
+
+aa <- tableGrob(risultati)
+
+png("risultati.png", width = 1200, height = 800, res = 150)
+grid.draw(aa)
+dev.off()
+
+bb <- tableGrob(coeff_banche)
+png("coeff_banche.png", width = 1200, height = 800, res = 150)
+grid.draw(bb)
+dev.off()
+
+
+png("Delta_CoVaR.png", width = 1200, height = 800, res = 150)
+print(cc)
+dev.off()
+```
+
+
+
